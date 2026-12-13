@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'cn.xiaozhou233.juiceagent'
-version = '1.4.1+build.1'
+version = '1.5.0+build.1'
 
 repositories {
     mavenCentral()
@@ -21,8 +21,26 @@ dependencies {
 // API Build
 tasks.jar {
     destinationDirectory.set(file("out"))
+
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
     manifest {
-        attributes 'Build-Version': version
+        attributes(
+                'Build-Version': version
+        )
+    }
+
+    // Include dependencies in the jar
+    from {
+        configurations.runtimeClasspath.collect {
+            it.isDirectory() ? it : zipTree(it)
+        }
+    }
+
+    // Ship the sources next to the classes, so a debugger can resolve them
+    // straight from this jar (no separate -sources.jar needed)
+    from(sourceSets.main.java.srcDirs) {
+        include '**/*.java'
     }
 }
 
@@ -35,21 +53,9 @@ test {
     useJUnitPlatform()
 }
 
-// Include dependencies in the jar
-tasks.jar {
+// Standalone source jar (optional, `gradlew sourcesJar`)
+tasks.register('sourcesJar', Jar) {
+    archiveClassifier.set('sources')
     destinationDirectory.set(file("out"))
-
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-
-    manifest {
-        attributes(
-                'Build-Version': version
-        )
-    }
-
-    from {
-        configurations.runtimeClasspath.collect {
-            it.isDirectory() ? it : zipTree(it)
-        }
-    }
+    from sourceSets.main.allJava
 }

@@ -8,6 +8,9 @@ import java.lang.reflect.Method;
 
 public class JarLoader {
 
+    private static final String SYSTEM_LOAD_METHOD = "AddToSystemClassLoaderSearch";
+    private static final String BOOTSTRAP_LOAD_METHOD = "AddToBootstrapClassLoaderSearch";
+
     public static void loadJar(String params) {
         System.out.println("[JuiceAgent JarLoader] Got params: " + params);
 
@@ -17,11 +20,13 @@ public class JarLoader {
         String entryClass = deserializer.get("EntryClass", null);
         String entryMethod = deserializer.get("EntryMethod", null);
         String injectionDir = deserializer.get("InjectionDir", null);
+        String loadMethod = normalizeLoadMethod(deserializer.get("LoadMethod", SYSTEM_LOAD_METHOD));
 
         System.out.println("[JuiceAgent JarLoader] JarPath: " + jarPath);
         System.out.println("[JuiceAgent JarLoader] EntryClass: " + entryClass);
         System.out.println("[JuiceAgent JarLoader] EntryMethod: " + entryMethod);
         System.out.println("[JuiceAgent JarLoader] InjectionDir: " + injectionDir);
+        System.out.println("[JuiceAgent JarLoader] LoadMethod: " + loadMethod);
 
         if (injectionDir != null) {
             File directory = new File(injectionDir);
@@ -49,7 +54,7 @@ public class JarLoader {
 
                         System.out.println("[JuiceAgent JarLoader] Found injection jar: " + filePath);
 
-                        if (JuiceAgent.addToSystemClassLoaderSearch(filePath)) {
+                        if (addToClassLoaderSearch(filePath, loadMethod)) {
                             success++;
                             System.out.println("[JuiceAgent JarLoader] Loaded injection jar: " + filePath);
                         } else {
@@ -74,8 +79,7 @@ public class JarLoader {
         }
 
         System.out.println("[JuiceAgent JarLoader] Loading entry jar: " + jarPath);
-
-        if (!JuiceAgent.addToSystemClassLoaderSearch(jarPath)) {
+        if (!addToClassLoaderSearch(jarPath, loadMethod)) {
             throw new RuntimeException("Failed to load jar: " + jarPath);
         }
 
@@ -103,5 +107,32 @@ public class JarLoader {
                     e
             );
         }
+    }
+
+    /**
+     * Validates the configured load method once, so an unknown value is reported
+     * once instead of once per jar. Falls back to the system class loader.
+     */
+    private static String normalizeLoadMethod(String loadMethod) {
+        if (SYSTEM_LOAD_METHOD.equals(loadMethod) || BOOTSTRAP_LOAD_METHOD.equals(loadMethod)) {
+            return loadMethod;
+        }
+
+        System.out.println("[JuiceAgent JarLoader] Unknown LoadMethod: " + loadMethod
+                + ", fallback to " + SYSTEM_LOAD_METHOD);
+        return SYSTEM_LOAD_METHOD;
+    }
+
+    /**
+     * Registers a jar with the class loader search path selected by loadMethod.
+     * <p>
+     * The jar has to land in the same loader that loaded this class: the entry
+     * class is resolved with {@code Class.forName}, which uses the caller's class
+     * loader. Mixing the two search paths makes that lookup fail.
+     */
+    private static boolean addToClassLoaderSearch(String jarPath, String loadMethod) {
+        return BOOTSTRAP_LOAD_METHOD.equals(loadMethod)
+                ? JuiceAgent.addToBootstrapClassLoaderSearch(jarPath)
+                : JuiceAgent.addToSystemClassLoaderSearch(jarPath);
     }
 }
